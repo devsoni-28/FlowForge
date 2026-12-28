@@ -1,49 +1,75 @@
 # FlowForge
 
-A visual API workflow automation platform that allows users to build, connect, and execute API workflows without writing integration scripts.
+A visual API workflow automation platform built using the MERN stack.
 
-## Overview
-
-FlowForge enables users to create automated workflows using a visual drag-and-drop editor. Users can connect different nodes to define how data moves between APIs and services.
-
-## Technology Stack
+## Tech Stack
 
 **Frontend**
-- React.js
-- JavaScript
+- React
 - Vite
+- React Router
+- CSS
 
 **Backend**
 - Node.js
 - Express.js
-
-**Database**
 - MongoDB
+- Mongoose
 
 ## Project Structure
 
 ```text
 FlowForge/
-├── frontend/    # React application
-├── backend/     # Express API server
-├── .gitignore
+├── backend/
+│   ├── config/
+│   ├── src/
+│   ├── .env
+│   └── package.json
+│
+├── frontend/
+│   ├── src/
+│   ├── .env
+│   └── package.json
+│
 ├── .env.example
+├── .gitignore
 └── README.md
 ```
 
-## Getting Started
+## Prerequisites
 
-### Prerequisites
-
-- Node.js
-- npm
+- Node.js and npm
+- MongoDB Atlas account
 - Git
 
-### Backend Setup
+## Getting Started
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/devsoni-28/FlowForge.git
+cd FlowForge
+```
+
+### 2. Backend Setup
+
+Open a terminal in the backend directory:
 
 ```bash
 cd backend
 npm install
+```
+
+Create `backend/.env`:
+
+```env
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+```
+
+Start the backend:
+
+```bash
 npm run dev
 ```
 
@@ -51,13 +77,24 @@ Backend runs at `http://localhost:5000`.
 
 Health check: `http://localhost:5000/health`
 
-### Frontend Setup
+### 3. Frontend Setup
 
-Open another terminal:
+Open another terminal in the frontend directory:
 
 ```bash
 cd frontend
 npm install
+```
+
+Create `frontend/.env`:
+
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+Start the frontend:
+
+```bash
 npm run dev
 ```
 
@@ -65,22 +102,9 @@ Frontend runs at `http://localhost:5173`.
 
 ## Current Development Status
 
-- [x] Initial project setup
-- [x] Express backend initialization
-- [x] React frontend initialization
-- [x] Backend health check
-- [x] Git configuration files
-- [ ] MongoDB integration
-- [ ] User authentication
-- [ ] Workflow management
-- [ ] Visual workflow editor
-- [ ] Workflow execution engine
-
-## Project Purpose
-
-Built as an industry-oriented full-stack development project to demonstrate REST API development, frontend architecture, database design, authentication, and workflow execution.
-
-## License
-
-This project is currently under development.
-```
+- Project structure initialized.
+- React frontend configured.
+- Express backend configured.
+- MongoDB Atlas connected.
+- Frontend-to-backend communication established.
+- Authentication and workflow functionality are upcoming.
