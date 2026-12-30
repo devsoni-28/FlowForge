@@ -11,6 +11,10 @@ import Login from './pages/auth/Login'
 const App = () => {
   return (
     <Routes>
+      {/* Standalone Login Page */}
+      <Route path="/login" element={<Login />} />
+
+      {/* Application Layout */}
       <Route
         element={
           <AppLayout>
@@ -25,7 +29,6 @@ const App = () => {
         <Route path="/settings" element={<Settings />} />
         <Route path="/editor" element={<WorkflowEditor />} />
         <Route path="/editor/:id" element={<WorkflowEditor />} />
-        <Route path="/login" element={<Login />} />
       </Route>
     </Routes>
   )

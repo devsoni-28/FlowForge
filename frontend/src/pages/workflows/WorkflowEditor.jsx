@@ -86,6 +86,7 @@ const WorkflowEditor = () => {
   const [workflowName, setWorkflowName] = useState('My Workflow')
 
   const [saveMessage, setSaveMessage] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(Boolean(id))
 
@@ -96,6 +97,8 @@ const WorkflowEditor = () => {
     const loadWorkflow = async () => {
       try {
         setLoading(true)
+        setLoadError('')
+        setSaveMessage('')
 
         const workflow = await getWorkflow(id)
 
@@ -139,7 +142,7 @@ const WorkflowEditor = () => {
         setEdges(formattedEdges)
 
       } catch (error) {
-        setSaveMessage(error.message)
+        setLoadError(error.message || 'Failed to load workflow.')
       } finally {
         setLoading(false)
       }
@@ -182,6 +185,8 @@ const WorkflowEditor = () => {
 
   // Save or update workflow
   const handleSave = async () => {
+    if (saving || loading || loadError || !workflowName.trim()) return
+
     setSaving(true)
     setSaveMessage('')
 
@@ -210,6 +215,20 @@ const WorkflowEditor = () => {
 
   if (loading) {
     return <p>Loading workflow...</p>
+  }
+
+  // Prevent editing if an existing workflow failed to load
+  if (loadError) {
+    return (
+      <div className="workflow-load-error">
+        <h2>Unable to Load Workflow</h2>
+        <p>{loadError}</p>
+
+        <button onClick={() => navigate('/workflows')}>
+          Back to Workflows
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -254,7 +273,7 @@ const WorkflowEditor = () => {
           <button
             className="save-workflow-btn"
             onClick={handleSave}
-            disabled={saving || !workflowName.trim()}
+            disabled={saving || loading || Boolean(loadError) || !workflowName.trim()}
           >
             {saving
               ? 'Saving...'
