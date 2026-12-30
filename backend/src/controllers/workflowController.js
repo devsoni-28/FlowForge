@@ -4,7 +4,7 @@ const Workflow = require('../models/Workflow')
 // Create Workflow
 const createWorkflow = async (req, res) => {
   try {
-    const { name, description } = req.body
+    const { name, description, nodes, edges } = req.body
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -13,10 +13,22 @@ const createWorkflow = async (req, res) => {
       })
     }
 
+    if (
+      (nodes !== undefined && !Array.isArray(nodes)) ||
+      (edges !== undefined && !Array.isArray(edges))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nodes and edges must be arrays'
+      })
+    }
+
     const workflow = await Workflow.create({
       userId: req.user.userId,
-      name,
-      description
+      name: name.trim(),
+      description: description || '',
+      nodes: nodes || [],
+      edges: edges || []
     })
 
     res.status(201).json({
@@ -25,6 +37,8 @@ const createWorkflow = async (req, res) => {
       workflow
     })
   } catch (error) {
+    console.error('Create workflow error:', error.message)
+
     res.status(500).json({
       success: false,
       message: 'Failed to create workflow'
