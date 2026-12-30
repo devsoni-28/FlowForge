@@ -3,19 +3,18 @@ import { checkBackendHealth } from '../../services/api'
 import './Dashboard.css'
 
 const Dashboard = () => {
-
   useEffect(() => {
-  const testBackend = async () => {
-    try {
-      const data = await checkBackendHealth()
-      console.log('Backend Response:', data)
-    } catch (error) {
-      console.error('Backend connection failed')
+    const testBackend = async () => {
+      try {
+        const data = await checkBackendHealth()
+        console.log('Backend Response:', data)
+      } catch {
+        console.error('Backend connection failed')
+      }
     }
-  }
 
-  testBackend()
-}, [])
+    testBackend()
+  }, [])
 
   return (
     <div className="dashboard">
