@@ -138,3 +138,64 @@
 .branch-false {
   color: #b91c1c;
 }
+
+.config-section {
+  margin-top: 24px;
+}
+
+.config-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.config-section-header h4 {
+  margin: 0;
+}
+
+.config-section-header button {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.config-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.config-row input {
+  min-width: 0;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+}
+
+.config-row button {
+  border: none;
+  border-radius: 5px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.config-field textarea {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  resize: vertical;
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.config-field small {
+  display: block;
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 12px;
+}

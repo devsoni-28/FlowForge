@@ -1,6 +1,114 @@
 const mongoose = require('mongoose')
 const Workflow = require('../models/Workflow')
 
+// Validate HTTP Request Node Configuration
+const validateHttpRequestNodes = (nodes) => {
+  const allowedMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) {
+      return 'Invalid workflow node.'
+    }
+
+    if (node.type !== 'httpRequest') continue
+
+    const config = node.config || {}
+
+    if (
+      typeof config !== 'object' ||
+      Array.isArray(config)
+    ) {
+      return 'Invalid HTTP Request configuration.'
+    }
+
+    const method = config.method || 'GET'
+
+    if (!allowedMethods.includes(method)) {
+      return 'Invalid HTTP method.'
+    }
+
+    if (typeof config.url !== 'string' || !config.url.trim()) {
+      return 'Request URL is required.'
+    }
+
+    try {
+      const url = new URL(config.url)
+
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        return 'Request URL must use HTTP or HTTPS.'
+      }
+    } catch {
+      return 'Please enter a valid Request URL.'
+    }
+
+    // Validate Headers
+    if (config.headers !== undefined) {
+      if (!Array.isArray(config.headers)) {
+        return 'Headers must be an array.'
+      }
+
+      for (const header of config.headers) {
+        if (
+          !header ||
+          typeof header.key !== 'string' ||
+          !header.key.trim() ||
+          typeof header.value !== 'string' ||
+          !header.value.trim()
+        ) {
+          return 'Please complete or remove empty header fields.'
+        }
+      }
+    }
+
+    // Validate Query Parameters
+    if (config.queryParams !== undefined) {
+      if (!Array.isArray(config.queryParams)) {
+        return 'Query parameters must be an array.'
+      }
+
+      for (const param of config.queryParams) {
+        if (
+          !param ||
+          typeof param.key !== 'string' ||
+          !param.key.trim() ||
+          typeof param.value !== 'string' ||
+          !param.value.trim()
+        ) {
+          return 'Please complete or remove empty query parameter fields.'
+        }
+      }
+    }
+
+    // Validate JSON Body
+    if (['POST', 'PUT', 'PATCH'].includes(method)) {
+      if (config.body !== undefined && config.body !== '') {
+        if (typeof config.body !== 'string') {
+          return 'Request Body must be a JSON string.'
+        }
+
+        try {
+          JSON.parse(config.body)
+        } catch {
+          return 'Request Body must contain valid JSON.'
+        }
+      }
+    }
+
+    // Validate Timeout
+    const timeout = config.timeout ?? 10000
+
+    if (
+      !Number.isInteger(timeout) ||
+      timeout < 1000 ||
+      timeout > 120000
+    ) {
+      return 'Timeout must be between 1000 and 120000 milliseconds.'
+    }
+  }
+
+  return null
+}
+
 // Create Workflow
 const createWorkflow = async (req, res) => {
   try {
@@ -20,6 +128,15 @@ const createWorkflow = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Nodes and edges must be arrays'
+      })
+    }
+
+    const validationError = validateHttpRequestNodes(nodes || [])
+
+    if (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError
       })
     }
 
@@ -115,6 +232,27 @@ const updateWorkflow = async (req, res) => {
       })
     }
 
+    if (
+      (nodes !== undefined && !Array.isArray(nodes)) ||
+      (edges !== undefined && !Array.isArray(edges))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nodes and edges must be arrays'
+      })
+    }
+
+    if (nodes !== undefined) {
+      const validationError = validateHttpRequestNodes(nodes)
+
+      if (validationError) {
+        return res.status(400).json({
+          success: false,
+          message: validationError
+        })
+      }
+    }
+
     const updates = {}
 
     if (name !== undefined) {
@@ -147,7 +285,7 @@ const updateWorkflow = async (req, res) => {
       },
       updates,
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true
       }
     )
