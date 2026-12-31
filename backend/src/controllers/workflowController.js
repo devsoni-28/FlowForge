@@ -41,6 +41,7 @@ const validateHttpRequestNodes = (nodes) => {
       return 'Please enter a valid Request URL.'
     }
 
+    // Validate Headers
     if (config.headers !== undefined) {
       if (!Array.isArray(config.headers)) {
         return 'Headers must be an array.'
@@ -59,52 +60,6 @@ const validateHttpRequestNodes = (nodes) => {
       }
     }
 
-    if (config.queryParams !== undefined) {
-      if (!Array.isArray(config.queryParams)) {
-        return 'Query parameters must be an array.'
-      }
-
-      for (const param of config.queryParams) {
-        if (
-          !param ||
-          typeof param.key !== 'string' ||
-          !param.key.trim() ||
-          typeof param.value !== 'string' ||
-          !param.value.trim()
-        ) {
-          return 'Please complete or remove empty query parameter fields.'
-        }
-      }
-    }
-
-    if (['POST', 'PUT', 'PATCH'].includes(method)) {
-      if (config.body !== undefined && config.body !== '') {
-        if (typeof config.body !== 'string') {
-          return 'Request Body must be a JSON string.'
-        }
-
-        try {
-          JSON.parse(config.body)
-        } catch {
-          return 'Request Body must contain valid JSON.'
-        }
-      }
-    }
-
-    const timeout = config.timeout ?? 10000
-
-    if (
-      !Number.isInteger(timeout) ||
-      timeout < 1000 ||
-      timeout > 120000
-    ) {
-      return 'Timeout must be between 1000 and 120000 milliseconds.'
-    }
-  }
-
-  return null
-}
-
     // Validate Query Parameters
     if (config.queryParams !== undefined) {
       if (!Array.isArray(config.queryParams)) {
@@ -113,6 +68,7 @@ const validateHttpRequestNodes = (nodes) => {
 
       for (const param of config.queryParams) {
         if (
+          !param ||
           typeof param.key !== 'string' ||
           !param.key.trim() ||
           typeof param.value !== 'string' ||
@@ -148,9 +104,10 @@ const validateHttpRequestNodes = (nodes) => {
     ) {
       return 'Timeout must be between 1000 and 120000 milliseconds.'
     }
-  
+  }
 
   return null
+}
 
 // Create Workflow
 const createWorkflow = async (req, res) => {
