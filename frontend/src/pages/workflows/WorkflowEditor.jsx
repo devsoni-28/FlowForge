@@ -83,6 +83,45 @@ const validateWorkflowNodes = (nodes) => {
       return 'Invalid workflow node.'
     }
 
+    if (node.data.kind === 'condition') {
+      const config = node.data.config || {}
+
+      const allowedOperators = [
+        'equals',
+        'notEquals',
+        'greaterThan',
+        'lessThan',
+        'contains',
+        'notContains'
+      ]
+
+      if (typeof config !== 'object' || Array.isArray(config)) {
+        return 'Invalid Condition configuration.'
+      }
+
+      if (
+        typeof config.leftValue !== 'string' ||
+        !config.leftValue.trim()
+      ) {
+        return 'Condition value to check is required.'
+      }
+
+      const operator = config.operator || 'equals'
+
+      if (!allowedOperators.includes(operator)) {
+        return 'Please select a valid condition operator.'
+      }
+
+      if (
+        typeof config.rightValue !== 'string' ||
+        !config.rightValue.trim()
+      ) {
+        return 'Condition comparison value is required.'
+      }
+
+      continue
+    }
+
     if (node.data.kind !== 'httpRequest') continue
 
     const config = node.data.config || {}
@@ -550,6 +589,7 @@ const WorkflowEditor = () => {
                 </button>
               </div>
             ))}
+
           </div>
 
           <div className="config-section">
@@ -646,6 +686,57 @@ const WorkflowEditor = () => {
             <small>Minimum: 1,000 ms | Maximum: 120,000 ms</small>
           </div>
 
+        </aside>
+      )}
+
+      {selectedNode?.data.kind === 'condition' && (
+        <aside className="node-config-panel">
+          <div className="config-panel-header">
+            <h3>Condition</h3>
+            <button onClick={() => setSelectedNode(null)}>✕</button>
+          </div>
+
+          <div className="config-field">
+            <label>Value to Check</label>
+            <input
+              type="text"
+              placeholder="{{nodeId.response.status}}"
+              value={selectedNode.data.config.leftValue || ''}
+              onChange={(event) =>
+                updateSelectedNodeConfig('leftValue', event.target.value)
+              }
+            />
+            <small>Enter a value from a previous node's output.</small>
+          </div>
+
+          <div className="config-field">
+            <label>Operator</label>
+            <select
+              value={selectedNode.data.config.operator || 'equals'}
+              onChange={(event) =>
+                updateSelectedNodeConfig('operator', event.target.value)
+              }
+            >
+              <option value="equals">Equals</option>
+              <option value="notEquals">Not Equals</option>
+              <option value="greaterThan">Greater Than</option>
+              <option value="lessThan">Less Than</option>
+              <option value="contains">Contains</option>
+              <option value="notContains">Does Not Contain</option>
+            </select>
+          </div>
+
+          <div className="config-field">
+            <label>Compare With</label>
+            <input
+              type="text"
+              placeholder="200"
+              value={selectedNode.data.config.rightValue || ''}
+              onChange={(event) =>
+                updateSelectedNodeConfig('rightValue', event.target.value)
+              }
+            />
+          </div>
         </aside>
       )}
 

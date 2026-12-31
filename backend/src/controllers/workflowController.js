@@ -5,21 +5,51 @@ const Workflow = require('../models/Workflow')
 const validateHttpRequestNodes = (nodes) => {
   const allowedMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
+  const allowedOperators = [
+    'equals',
+    'notEquals',
+    'greaterThan',
+    'lessThan',
+    'contains',
+    'notContains'
+  ]
+
   for (const node of nodes) {
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
       return 'Invalid workflow node.'
     }
 
-    if (node.type !== 'httpRequest') continue
-
     const config = node.config || {}
 
-    if (
-      typeof config !== 'object' ||
-      Array.isArray(config)
-    ) {
-      return 'Invalid HTTP Request configuration.'
+    if (typeof config !== 'object' || Array.isArray(config)) {
+      return 'Invalid node configuration.'
     }
+
+    // Validate Condition Node
+    if (node.type === 'condition') {
+      if (
+        typeof config.leftValue !== 'string' ||
+        !config.leftValue.trim()
+      ) {
+        return 'Condition value to check is required.'
+      }
+
+      if (!allowedOperators.includes(config.operator)) {
+        return 'Please select a valid condition operator.'
+      }
+
+      if (
+        typeof config.rightValue !== 'string' ||
+        !config.rightValue.trim()
+      ) {
+        return 'Condition comparison value is required.'
+      }
+
+      continue
+    }
+
+    // Validate HTTP Request Node
+    if (node.type !== 'httpRequest') continue
 
     const method = config.method || 'GET'
 

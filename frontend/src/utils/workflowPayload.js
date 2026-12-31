@@ -5,9 +5,13 @@ export const buildWorkflowPayload = (nodes, edges) => ({
     position,
     config: {
       ...data.config,
+      ...(data.kind === 'condition' && {
+        operator: data.config?.operator || 'equals'
+      }),
       label: data.label
     }
   })),
+
   edges: edges.map(({ id, source, target, sourceHandle }) => ({
     id,
     source,
