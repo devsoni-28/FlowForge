@@ -49,9 +49,13 @@ const validateWorkflowNodes = (nodes) => {
       return
     }
 
-    const config = node.config || {}
+    const config = node.config
 
-    if (typeof config !== 'object' || Array.isArray(config)) {
+    if (
+      !config ||
+      typeof config !== 'object' ||
+      Array.isArray(config)
+    ) {
       errors.push(`${label}: Invalid node configuration.`)
       return
     }
@@ -254,7 +258,11 @@ const validateWorkflowStructure = (nodes, edges) => {
       return
     }
 
-    const connectionKey = `${source}:${sourceHandle || 'default'}:${target}`
+    const connectionKey = JSON.stringify([
+      source,
+      sourceHandle || 'default',
+      target
+    ])
 
     if (connectionSet.has(connectionKey)) {
       errors.push(`Connection ${index + 1}: Duplicate connection is not allowed.`)
