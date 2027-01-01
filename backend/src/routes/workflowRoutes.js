@@ -5,7 +5,8 @@ const {
   getWorkflows,
   getWorkflow,
   updateWorkflow,
-  deleteWorkflow
+  deleteWorkflow,
+  validateWorkflow
 } = require('../controllers/workflowController')
 
 const protect = require('../middleware/authMiddleware')
@@ -17,6 +18,7 @@ router.use(protect)
 router.post('/', createWorkflow)
 router.get('/', getWorkflows)
 router.get('/:id', getWorkflow)
+router.post('/:id/validate', validateWorkflow)
 router.put('/:id', updateWorkflow)
 router.delete('/:id', deleteWorkflow)
 
