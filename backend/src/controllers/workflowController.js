@@ -1,6 +1,10 @@
 const mongoose = require('mongoose')
 const Workflow = require('../models/Workflow')
 
+const {
+  validateWorkflowForExecution
+} = require('../validators/workflowValidator')
+
 // Validate HTTP Request Node Configuration
 const validateHttpRequestNodes = (nodes) => {
   const allowedMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
@@ -376,10 +380,58 @@ const deleteWorkflow = async (req, res) => {
   }
 }
 
+// Validate Workflow Before Execution
+const validateWorkflow = async (req, res) => {
+  try {
+    const { id } = req.params
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid workflow ID'
+      })
+    }
+
+    const workflow = await Workflow.findOne({
+      _id: id,
+      userId: req.user.userId
+    })
+
+    if (!workflow) {
+      return res.status(404).json({
+        success: false,
+        message: 'Workflow not found'
+      })
+    }
+
+    const validation = validateWorkflowForExecution(
+      workflow.nodes,
+      workflow.edges
+    )
+
+    return res.status(200).json({
+      success: true,
+      message: validation.isValid
+        ? 'Workflow validation successful.'
+        : 'Workflow validation failed.',
+      isValid: validation.isValid,
+      errors: validation.errors
+    })
+  } catch (error) {
+    console.error('Workflow validation error:', error.message)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to validate workflow.'
+    })
+  }
+}
+
 module.exports = {
   createWorkflow,
   getWorkflows,
   getWorkflow,
   updateWorkflow,
-  deleteWorkflow
+  deleteWorkflow,
+  validateWorkflow
 }
