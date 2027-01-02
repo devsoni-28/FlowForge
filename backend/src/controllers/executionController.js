@@ -83,6 +83,47 @@ const createExecution = async (req, res) => {
   }
 }
 
+// Get Execution History
+const getExecutions = async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const limit = 10
+    const skip = (page - 1) * limit
+
+    const [executions, total] = await Promise.all([
+      Execution.find({
+        userId: req.user.userId
+      })
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .select('-workflowSnapshot -triggerData -nodeResults'),
+
+      Execution.countDocuments({
+        userId: req.user.userId
+      })
+    ])
+
+    return res.status(200).json({
+      success: true,
+      executions,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
+      }
+    })
+  } catch (error) {
+    console.error('Get executions error:', error.message)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve execution history.'
+    })
+  }
+}
+
 // Get Workflow Execution Details
 const getExecution = async (req, res) => {
   try {
@@ -125,5 +166,6 @@ const getExecution = async (req, res) => {
 
 module.exports = {
   createExecution,
+  getExecutions,
   getExecution
 }
