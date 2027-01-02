@@ -7,6 +7,7 @@ import Settings from './pages/settings/Settings'
 import AppLayout from './components/layout/AppLayout'
 import WorkflowEditor from './pages/workflows/WorkflowEditor'
 import Login from './pages/auth/Login'
+import ExecutionDetails from './pages/executions/ExecutionDetails'
 
 const App = () => {
   return (
@@ -26,6 +27,7 @@ const App = () => {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/workflows" element={<Workflows />} />
         <Route path="/executions" element={<Executions />} />
+        <Route path="/executions/:executionId" element={<ExecutionDetails />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/editor" element={<WorkflowEditor />} />
         <Route path="/editor/:id" element={<WorkflowEditor />} />
