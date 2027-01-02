@@ -16,7 +16,9 @@ import {
 import {
   createWorkflow,
   getWorkflow,
-  updateWorkflow
+  updateWorkflow,
+  validateWorkflow,
+  getWebhookDetails
 } from '../../services/workflowApi'
 
 import './WorkflowEditor.css'
@@ -39,6 +41,7 @@ const WorkflowNode = ({ data }) => (
     {data.kind === 'condition' ? (
       <>
         <span className="branch-label branch-true">True</span>
+
         <Handle
           id="true"
           type="source"
@@ -47,6 +50,7 @@ const WorkflowNode = ({ data }) => (
         />
 
         <span className="branch-label branch-false">False</span>
+
         <Handle
           id="false"
           type="source"
@@ -230,6 +234,16 @@ const WorkflowEditor = () => {
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(Boolean(id))
 
+  const [validationMessage, setValidationMessage] = useState('')
+  const [validationErrors, setValidationErrors] = useState({})
+  const [validating, setValidating] = useState(false)
+
+  // Webhook state
+  const [workflowIsActive, setWorkflowIsActive] = useState(false)
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [webhookLoading, setWebhookLoading] = useState(false)
+  const [webhookMessage, setWebhookMessage] = useState('')
+
   // Load existing workflow
   useEffect(() => {
     if (!id) return
@@ -243,6 +257,7 @@ const WorkflowEditor = () => {
         const workflow = await getWorkflow(id)
 
         setWorkflowName(workflow.name)
+        setWorkflowIsActive(Boolean(workflow.isActive))
 
         const formattedNodes = workflow.nodes.map((node) => {
           const config = node.config || {}
@@ -281,6 +296,32 @@ const WorkflowEditor = () => {
         setNodes(formattedNodes)
         setEdges(formattedEdges)
 
+        const hasWebhookTrigger = workflow.nodes.some(
+          (node) =>
+            node.type === 'trigger' &&
+            node.config?.mode === 'webhook'
+        )
+
+        if (hasWebhookTrigger) {
+          try {
+            setWebhookLoading(true)
+
+            const details = await getWebhookDetails(id)
+
+            setWebhookUrl(details.webhookUrl)
+            setWorkflowIsActive(Boolean(details.isActive))
+            setWebhookMessage('')
+          } catch (error) {
+            setWebhookUrl('')
+            setWebhookMessage(error.message)
+          } finally {
+            setWebhookLoading(false)
+          }
+        } else {
+          setWebhookUrl('')
+          setWebhookMessage('')
+        }
+
       } catch (error) {
         setLoadError(error.message || 'Failed to load workflow.')
       } finally {
@@ -304,15 +345,15 @@ const WorkflowEditor = () => {
       currentNodes.map((node) =>
         node.id === selectedNode.id
           ? {
-            ...node,
-            data: {
-              ...node.data,
-              config: {
-                ...node.data.config,
-                [key]: value
+              ...node,
+              data: {
+                ...node.data,
+                config: {
+                  ...node.data.config,
+                  [key]: value
+                }
               }
             }
-          }
           : node
       )
     )
@@ -327,6 +368,9 @@ const WorkflowEditor = () => {
         }
       }
     }))
+
+    setValidationMessage('')
+    setValidationErrors({})
   }
 
   // Connect nodes
@@ -342,6 +386,8 @@ const WorkflowEditor = () => {
     })
 
     setNodes((current) => [...current, node])
+    setValidationMessage('')
+    setValidationErrors({})
   }
 
   // Drag and drop nodes
@@ -359,11 +405,15 @@ const WorkflowEditor = () => {
     })
 
     setNodes((current) => [...current, createNode(item, position)])
+    setValidationMessage('')
+    setValidationErrors({})
   }, [flow, setNodes])
 
   // Save or update workflow
   const handleSave = async () => {
-    if (saving || loading || loadError || !workflowName.trim()) return
+    if (saving || validating || loading || loadError || !workflowName.trim()) {
+      return
+    }
 
     const validationError = validateWorkflowNodes(nodes)
 
@@ -377,7 +427,14 @@ const WorkflowEditor = () => {
 
     try {
       if (id) {
-        await updateWorkflow(id, workflowName, nodes, edges)
+        await updateWorkflow(
+          id,
+          workflowName,
+          nodes,
+          edges,
+          workflowIsActive
+        )
+
         setSaveMessage('Workflow updated successfully!')
       } else {
         const workflow = await createWorkflow(
@@ -395,6 +452,168 @@ const WorkflowEditor = () => {
       setSaveMessage(error.message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Save and validate workflow
+  const handleValidate = async () => {
+    if (
+      validating ||
+      saving ||
+      loading ||
+      loadError ||
+      !workflowName.trim()
+    ) {
+      return
+    }
+
+    setValidating(true)
+    setValidationMessage('')
+    setValidationErrors({})
+
+    try {
+      const validationError = validateWorkflowNodes(nodes)
+
+      if (validationError) {
+        setValidationMessage(validationError)
+        return
+      }
+
+      let workflowId = id
+
+      if (workflowId) {
+        await updateWorkflow(
+          workflowId,
+          workflowName,
+          nodes,
+          edges,
+          workflowIsActive
+        )
+      } else {
+        const workflow = await createWorkflow(
+          workflowName,
+          nodes,
+          edges
+        )
+
+        workflowId = workflow._id
+
+        navigate(`/editor/${workflowId}`, { replace: true })
+      }
+
+      const result = await validateWorkflow(workflowId)
+
+      setValidationErrors(result.errors || {})
+
+      if (result.isValid) {
+        setValidationMessage(
+          '✓ Workflow is valid and ready to execute!'
+        )
+      } else {
+        setValidationMessage(
+          'Workflow validation failed. Please check the errors.'
+        )
+      }
+
+    } catch (error) {
+      setValidationMessage(
+        error.message || 'Workflow validation failed.'
+      )
+    } finally {
+      setValidating(false)
+    }
+  }
+
+  // Activate or deactivate webhook
+  const handleToggleWebhook = async () => {
+    if (!id || webhookLoading || saving || validating) {
+      return
+    }
+
+    const hasWebhookTrigger = nodes.some(
+      (node) =>
+        node.data.kind === 'trigger' &&
+        node.data.config?.mode === 'webhook'
+    )
+
+    if (!hasWebhookTrigger) {
+      setWebhookMessage('Add a Webhook Trigger to this workflow first.')
+      return
+    }
+
+    setWebhookLoading(true)
+    setWebhookMessage('')
+
+    try {
+      const nextStatus = !workflowIsActive
+
+      // Validate before activation
+      if (nextStatus) {
+        const frontendError = validateWorkflowNodes(nodes)
+
+        if (frontendError) {
+          throw new Error(frontendError)
+        }
+
+        // Save latest workflow configuration
+        await updateWorkflow(
+          id,
+          workflowName,
+          nodes,
+          edges,
+          false
+        )
+
+        const validation = await validateWorkflow(id)
+
+        if (!validation.isValid) {
+          setValidationErrors(validation.errors || {})
+          throw new Error(
+            'Workflow validation failed. Fix the errors before activation.'
+          )
+        }
+      }
+
+      // Update activation status
+      await updateWorkflow(
+        id,
+        workflowName,
+        nodes,
+        edges,
+        nextStatus
+      )
+
+      setWorkflowIsActive(nextStatus)
+
+      // Retrieve webhook URL
+      const details = await getWebhookDetails(id)
+
+      setWebhookUrl(details.webhookUrl)
+
+      setWebhookMessage(
+        nextStatus
+          ? 'Webhook activated successfully!'
+          : 'Webhook deactivated successfully!'
+      )
+
+    } catch (error) {
+      setWebhookMessage(
+        error.message || 'Could not update webhook status.'
+      )
+    } finally {
+      setWebhookLoading(false)
+    }
+  }
+
+  // Copy webhook URL
+  const handleCopyWebhookUrl = async () => {
+    if (!webhookUrl) return
+
+    try {
+      await navigator.clipboard.writeText(webhookUrl)
+      setWebhookMessage('Webhook URL copied successfully!')
+    } catch {
+      setWebhookMessage('Could not copy webhook URL.')
     }
   }
 
@@ -443,6 +662,7 @@ const WorkflowEditor = () => {
 
       <main className="editor-canvas">
 
+        {/* Editor Toolbar */}
         <div className="editor-toolbar">
           <div>
             <input
@@ -455,19 +675,71 @@ const WorkflowEditor = () => {
             <span role="status">{saveMessage}</span>
           </div>
 
-          <button
-            className="save-workflow-btn"
-            onClick={handleSave}
-            disabled={saving || loading || Boolean(loadError) || !workflowName.trim()}
-          >
-            {saving
-              ? 'Saving...'
-              : id
-                ? 'Update Workflow'
-                : 'Save Workflow'}
-          </button>
+          <div className="editor-toolbar-actions">
+
+            <button
+              type="button"
+              className="validate-workflow-btn"
+              onClick={handleValidate}
+              disabled={
+                validating ||
+                saving ||
+                loading ||
+                Boolean(loadError) ||
+                !workflowName.trim()
+              }
+            >
+              {validating ? 'Validating...' : 'Validate Workflow'}
+            </button>
+
+            <button
+              type="button"
+              className="save-workflow-btn"
+              onClick={handleSave}
+              disabled={
+                saving ||
+                validating ||
+                loading ||
+                Boolean(loadError) ||
+                !workflowName.trim()
+              }
+            >
+              {saving
+                ? 'Saving...'
+                : id
+                  ? 'Update Workflow'
+                  : 'Save Workflow'}
+            </button>
+
+          </div>
         </div>
 
+        {/* Validation Feedback */}
+        {validationMessage && (
+          <div
+            className={`workflow-validation-message ${
+              validationMessage.startsWith('✓')
+                ? 'validation-success'
+                : 'validation-error'
+            }`}
+            role="status"
+          >
+            {validationMessage}
+          </div>
+        )}
+
+        {Object.keys(validationErrors).length > 0 && (
+          <div className="workflow-validation-errors">
+            {Object.entries(validationErrors).map(([key, value]) => (
+              <p key={key}>
+                <strong>{key}:</strong>{' '}
+                {Array.isArray(value) ? value.join(', ') : String(value)}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {/* React Flow Canvas */}
         <div
           className="react-flow-wrapper"
           onDrop={onDrop}
@@ -494,9 +766,148 @@ const WorkflowEditor = () => {
 
       </main>
 
+      {/* Manual Trigger Configuration */}
+      {selectedNode?.data.kind === 'trigger' &&
+        selectedNode.data.config.mode === 'manual' && (
+          <aside className="node-config-panel">
+
+            <div className="config-panel-header">
+              <h3>Manual Trigger</h3>
+
+              <button onClick={() => setSelectedNode(null)}>
+                ✕
+              </button>
+            </div>
+
+            <div className="config-field">
+              <label>Trigger Type</label>
+
+              <input
+                type="text"
+                value="Manual"
+                disabled
+              />
+
+              <small>
+                This workflow starts when you manually execute it.
+              </small>
+            </div>
+
+            <div className="config-field">
+              <label>Execution Mode</label>
+
+              <input
+                type="text"
+                value="On Demand"
+                disabled
+              />
+            </div>
+
+          </aside>
+        )}
+
+      {/* Webhook Trigger Configuration */}
+      {selectedNode?.data.kind === 'trigger' &&
+        selectedNode.data.config.mode === 'webhook' && (
+          <aside className="node-config-panel">
+
+            <div className="config-panel-header">
+              <h3>Webhook Trigger</h3>
+
+              <button onClick={() => setSelectedNode(null)}>
+                ✕
+              </button>
+            </div>
+
+            <div className="config-field">
+              <label>Trigger Type</label>
+
+              <input
+                type="text"
+                value="Webhook"
+                disabled
+              />
+
+              <small>
+                This workflow starts when an external service sends
+                a webhook request.
+              </small>
+            </div>
+
+            <div className="config-field">
+              <label>Workflow Status</label>
+
+              <input
+                type="text"
+                value={workflowIsActive ? 'Active' : 'Inactive'}
+                disabled
+              />
+            </div>
+
+            {!id ? (
+              <div className="config-field">
+                <small>
+                  Save this workflow first to generate its webhook URL.
+                </small>
+              </div>
+            ) : (
+              <>
+                <div className="config-field">
+                  <label>Webhook URL</label>
+
+                  <input
+                    type="text"
+                    value={
+                      webhookLoading
+                        ? 'Loading webhook URL...'
+                        : webhookUrl
+                    }
+                    readOnly
+                    placeholder="Webhook URL will appear here"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleCopyWebhookUrl}
+                    disabled={!webhookUrl || webhookLoading}
+                  >
+                    Copy URL
+                  </button>
+                </div>
+
+                <div className="config-field">
+                  <button
+                    type="button"
+                    onClick={handleToggleWebhook}
+                    disabled={
+                      webhookLoading ||
+                      saving ||
+                      validating
+                    }
+                  >
+                    {webhookLoading
+                      ? 'Please wait...'
+                      : workflowIsActive
+                        ? 'Deactivate Webhook'
+                        : 'Activate Webhook'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {webhookMessage && (
+              <div role="status" className="webhook-message">
+                {webhookMessage}
+              </div>
+            )}
+
+          </aside>
+        )}
+
       {/* HTTP Request Configuration Panel */}
       {selectedNode?.data.kind === 'httpRequest' && (
         <aside className="node-config-panel">
+
           <div className="config-panel-header">
             <h3>HTTP Request</h3>
 
@@ -554,12 +965,18 @@ const WorkflowEditor = () => {
 
             {(selectedNode.data.config.headers || []).map((header, index) => (
               <div className="config-row" key={index}>
+
                 <input
                   placeholder="Header name"
                   value={header.key}
                   onChange={(event) => {
                     const headers = [...selectedNode.data.config.headers]
-                    headers[index] = { ...header, key: event.target.value }
+
+                    headers[index] = {
+                      ...header,
+                      key: event.target.value
+                    }
+
                     updateSelectedNodeConfig('headers', headers)
                   }}
                 />
@@ -569,7 +986,12 @@ const WorkflowEditor = () => {
                   value={header.value}
                   onChange={(event) => {
                     const headers = [...selectedNode.data.config.headers]
-                    headers[index] = { ...header, value: event.target.value }
+
+                    headers[index] = {
+                      ...header,
+                      value: event.target.value
+                    }
+
                     updateSelectedNodeConfig('headers', headers)
                   }}
                 />
@@ -587,9 +1009,9 @@ const WorkflowEditor = () => {
                 >
                   ✕
                 </button>
+
               </div>
             ))}
-
           </div>
 
           <div className="config-section">
@@ -611,12 +1033,18 @@ const WorkflowEditor = () => {
 
             {(selectedNode.data.config.queryParams || []).map((param, index) => (
               <div className="config-row" key={index}>
+
                 <input
                   placeholder="Parameter name"
                   value={param.key}
                   onChange={(event) => {
                     const params = [...selectedNode.data.config.queryParams]
-                    params[index] = { ...param, key: event.target.value }
+
+                    params[index] = {
+                      ...param,
+                      key: event.target.value
+                    }
+
                     updateSelectedNodeConfig('queryParams', params)
                   }}
                 />
@@ -626,7 +1054,12 @@ const WorkflowEditor = () => {
                   value={param.value}
                   onChange={(event) => {
                     const params = [...selectedNode.data.config.queryParams]
-                    params[index] = { ...param, value: event.target.value }
+
+                    params[index] = {
+                      ...param,
+                      value: event.target.value
+                    }
+
                     updateSelectedNodeConfig('queryParams', params)
                   }}
                 />
@@ -644,6 +1077,7 @@ const WorkflowEditor = () => {
                 >
                   ✕
                 </button>
+
               </div>
             ))}
           </div>
@@ -652,19 +1086,19 @@ const WorkflowEditor = () => {
           {['POST', 'PUT', 'PATCH'].includes(
             selectedNode.data.config.method || 'GET'
           ) && (
-              <div className="config-field">
-                <label>JSON Request Body</label>
+            <div className="config-field">
+              <label>JSON Request Body</label>
 
-                <textarea
-                  rows={8}
-                  placeholder='{"name": "John", "email": "john@example.com"}'
-                  value={selectedNode.data.config.body || ''}
-                  onChange={(event) =>
-                    updateSelectedNodeConfig('body', event.target.value)
-                  }
-                />
-              </div>
-            )}
+              <textarea
+                rows={8}
+                placeholder='{"name": "John", "email": "john@example.com"}'
+                value={selectedNode.data.config.body || ''}
+                onChange={(event) =>
+                  updateSelectedNodeConfig('body', event.target.value)
+                }
+              />
+            </div>
+          )}
 
           {/* Request Timeout */}
           <div className="config-field">
@@ -678,26 +1112,36 @@ const WorkflowEditor = () => {
               onChange={(event) =>
                 updateSelectedNodeConfig(
                   'timeout',
-                  event.target.value === '' ? '' : Number(event.target.value)
+                  event.target.value === ''
+                    ? ''
+                    : Number(event.target.value)
                 )
               }
             />
 
-            <small>Minimum: 1,000 ms | Maximum: 120,000 ms</small>
+            <small>
+              Minimum: 1,000 ms | Maximum: 120,000 ms
+            </small>
           </div>
 
         </aside>
       )}
 
+      {/* Condition Configuration Panel */}
       {selectedNode?.data.kind === 'condition' && (
         <aside className="node-config-panel">
+
           <div className="config-panel-header">
             <h3>Condition</h3>
-            <button onClick={() => setSelectedNode(null)}>✕</button>
+
+            <button onClick={() => setSelectedNode(null)}>
+              ✕
+            </button>
           </div>
 
           <div className="config-field">
             <label>Value to Check</label>
+
             <input
               type="text"
               placeholder="{{nodeId.response.status}}"
@@ -706,11 +1150,15 @@ const WorkflowEditor = () => {
                 updateSelectedNodeConfig('leftValue', event.target.value)
               }
             />
-            <small>Enter a value from a previous node's output.</small>
+
+            <small>
+              Enter a value from a previous node's output.
+            </small>
           </div>
 
           <div className="config-field">
             <label>Operator</label>
+
             <select
               value={selectedNode.data.config.operator || 'equals'}
               onChange={(event) =>
@@ -728,6 +1176,7 @@ const WorkflowEditor = () => {
 
           <div className="config-field">
             <label>Compare With</label>
+
             <input
               type="text"
               placeholder="200"
@@ -737,6 +1186,7 @@ const WorkflowEditor = () => {
               }
             />
           </div>
+
         </aside>
       )}
 

@@ -126,7 +126,13 @@ export const getWorkflow = async (id) => {
 }
 
 // Update existing workflow
-export const updateWorkflow = async (id, name, nodes, edges) => {
+export const updateWorkflow = async (
+  id,
+  name,
+  nodes,
+  edges,
+  isActive
+) => {
   const token = sessionStorage.getItem('access_token')
 
   if (!token) {
@@ -135,17 +141,23 @@ export const updateWorkflow = async (id, name, nodes, edges) => {
 
   const payload = buildWorkflowPayload(nodes, edges)
 
+  const updateData = {
+    name,
+    nodes: payload.nodes,
+    edges: payload.edges
+  }
+
+  if (isActive !== undefined) {
+    updateData.isActive = isActive
+  }
+
   const response = await fetch(`${API_URL}/api/workflows/${id}`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`
     },
-    body: JSON.stringify({
-      name,
-      nodes: payload.nodes,
-      edges: payload.edges
-    })
+    body: JSON.stringify(updateData)
   })
 
   const result = await response.json()
@@ -155,4 +167,56 @@ export const updateWorkflow = async (id, name, nodes, edges) => {
   }
 
   return result.workflow
+}
+
+// Validate workflow
+export const validateWorkflow = async (id) => {
+  const token = sessionStorage.getItem('access_token')
+
+  if (!token) {
+    throw new Error('Please log in first')
+  }
+
+  const response = await fetch(`${API_URL}/api/workflows/${id}/validate`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  })
+
+  const result = await response.json()
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Workflow validation failed')
+  }
+
+  return result
+}
+
+// Get webhook details
+export const getWebhookDetails = async (id) => {
+  const token = sessionStorage.getItem('access_token')
+
+  if (!token) {
+    throw new Error('Please log in first')
+  }
+
+  const response = await fetch(
+    `${API_URL}/api/workflows/${id}/webhook`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  )
+
+  const result = await response.json()
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || 'Could not retrieve webhook details'
+    )
+  }
+
+  return result
 }
