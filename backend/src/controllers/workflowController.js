@@ -174,12 +174,22 @@ const createWorkflow = async (req, res) => {
       })
     }
 
+    const triggerNode = (nodes || []).find(
+      (node) => node.type === 'trigger'
+    )
+
+    const webhookToken =
+      triggerNode?.config?.mode === 'webhook'
+        ? require('node:crypto').randomBytes(32).toString('hex')
+        : undefined
+
     const workflow = await Workflow.create({
       userId: req.user.userId,
       name: name.trim(),
       description: description || '',
       nodes: nodes || [],
-      edges: edges || []
+      edges: edges || [],
+      webhookToken
     })
 
     res.status(201).json({
@@ -246,6 +256,8 @@ const getWorkflow = async (req, res) => {
       workflow
     })
   } catch (error) {
+    console.error('Get workflow error:', error)
+
     res.status(500).json({
       success: false,
       message: 'Failed to retrieve workflow'
@@ -287,7 +299,17 @@ const updateWorkflow = async (req, res) => {
       }
     }
 
-    const updates = {}
+    const workflow = await Workflow.findOne({
+      _id: id,
+      userId: req.user.userId
+    }).select('+webhookToken')
+
+    if (!workflow) {
+      return res.status(404).json({
+        success: false,
+        message: 'Workflow not found'
+      })
+    }
 
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) {
@@ -297,39 +319,39 @@ const updateWorkflow = async (req, res) => {
         })
       }
 
-      updates.name = name.trim()
+      workflow.name = name.trim()
     }
 
-    if (description !== undefined) updates.description = description
-    if (nodes !== undefined) updates.nodes = nodes
-    if (edges !== undefined) updates.edges = edges
-    if (isActive !== undefined) updates.isActive = isActive
-
-    if (Object.keys(updates).length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'No valid fields provided for update'
-      })
+    if (description !== undefined) {
+      workflow.description = description
     }
 
-    const workflow = await Workflow.findOneAndUpdate(
-      {
-        _id: id,
-        userId: req.user.userId
-      },
-      updates,
-      {
-        returnDocument: 'after',
-        runValidators: true
+    if (nodes !== undefined) {
+      workflow.nodes = nodes
+
+      const triggerNode = nodes.find(
+        (node) => node.type === 'trigger'
+      )
+
+      if (triggerNode?.config?.mode === 'webhook') {
+        if (!workflow.webhookToken) {
+          workflow.webhookToken =
+            require('node:crypto').randomBytes(32).toString('hex')
+        }
+      } else {
+        workflow.webhookToken = undefined
       }
-    )
-
-    if (!workflow) {
-      return res.status(404).json({
-        success: false,
-        message: 'Workflow not found'
-      })
     }
+
+    if (edges !== undefined) {
+      workflow.edges = edges
+    }
+
+    if (isActive !== undefined) {
+      workflow.isActive = isActive
+    }
+
+    await workflow.save()
 
     res.status(200).json({
       success: true,
@@ -337,6 +359,8 @@ const updateWorkflow = async (req, res) => {
       workflow
     })
   } catch (error) {
+    console.error('Update workflow error:', error.message)
+
     res.status(500).json({
       success: false,
       message: 'Failed to update workflow'
@@ -427,11 +451,61 @@ const validateWorkflow = async (req, res) => {
   }
 }
 
+// Get Webhook Details
+const getWebhookDetails = async (req, res) => {
+  try {
+    const { id } = req.params
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid workflow ID'
+      })
+    }
+
+    const workflow = await Workflow.findOne({
+      _id: id,
+      userId: req.user.userId
+    }).select('+webhookToken')
+
+    if (!workflow) {
+      return res.status(404).json({
+        success: false,
+        message: 'Workflow not found'
+      })
+    }
+
+    if (!workflow.webhookToken) {
+      return res.status(400).json({
+        success: false,
+        message: 'This workflow does not have a Webhook Trigger.'
+      })
+    }
+
+    const webhookUrl =
+      `${req.protocol}://${req.get('host')}/api/webhooks/${workflow.webhookToken}`
+
+    return res.status(200).json({
+      success: true,
+      webhookUrl,
+      isActive: workflow.isActive
+    })
+  } catch (error) {
+    console.error('Get webhook details error:', error.message)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve webhook details.'
+    })
+  }
+}
+
 module.exports = {
   createWorkflow,
   getWorkflows,
   getWorkflow,
   updateWorkflow,
   deleteWorkflow,
-  validateWorkflow
+  validateWorkflow,
+  getWebhookDetails
 }

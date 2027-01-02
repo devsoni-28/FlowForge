@@ -78,6 +78,11 @@ const workflowSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: false
+  },
+  webhookToken: {
+    type: String,
+    default: undefined,
+    select: false
   }
 }, {
   timestamps: true
@@ -85,6 +90,16 @@ const workflowSchema = new mongoose.Schema({
 
 // Index for retrieving a user's workflows
 workflowSchema.index({ userId: 1, updatedAt: -1 })
+
+workflowSchema.index(
+  { webhookToken: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      webhookToken: { $type: 'string' }
+    }
+  }
+)
 
 const Workflow = mongoose.model('Workflow', workflowSchema)
 

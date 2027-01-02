@@ -5,6 +5,8 @@ const connectDB = require('../config/db')
 const cors = require('cors')
 const authRoutes = require('./routes/authRoutes')
 const workflowRoutes = require('./routes/workflowRoutes')
+const executionRoutes = require('./routes/executionRoutes')
+const webhookRoutes = require('./routes/webhookRoutes')
 
 const app = express()
 
@@ -20,6 +22,8 @@ app.use(express.json())
 //auth
 app.use('/api/auth', authRoutes)
 app.use('/api/workflows', workflowRoutes)
+app.use('/api/executions', executionRoutes)
+app.use('/api/webhooks', webhookRoutes)
 
 // Health Check API
 app.get('/health', (req, res) => {
